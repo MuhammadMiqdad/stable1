@@ -1,0 +1,251 @@
+<script lang="ts">
+import { nsSnackBar } from '~/bootstrap';
+import { Popup } from '~/libraries/popup';
+import { __ } from '~/libraries/lang';
+import CashPayment from "~/pages/dashboard/pos/payments/cash-payment.vue";
+import CreditCardPayment from "~/pages/dashboard/pos/payments/creditcard-payment.vue";
+import BankPayment from '~/pages/dashboard/pos/payments/bank-payment.vue';
+import AccountPayment from '~/pages/dashboard/pos/payments/account-payment.vue';
+import nsPosLoadingPopupVue from './ns-pos-loading-popup.vue';
+import samplePaymentVue from '~/pages/dashboard/pos/payments/sample-payment.vue';
+import { nsCurrency } from '~/filters/currency';
+import { ref } from 'vue';
+
+declare const POS, nsHooks, nsCloseButton, nsButton, shallowRef;
+
+export default {
+    name: 'ns-pos-payment',
+    props: [ 'popup' ],
+    data() {
+        return { 
+            paymentTypesSubscription: null,
+            paymentsType: [],
+            activePayment: null,
+            order: null,
+            orderSubscription: null,
+            currentPaymentComponent: null,
+            activePaymentSubscription: null,
+            inputAmount: '0', 
+            suggestedAmounts: [10000, 20000, 50000, 100000, 200000],
+        } 
+    },
+    computed: {
+        formattedInput() {
+            if (!this.inputAmount) return '0';
+            return parseFloat(this.inputAmount).toLocaleString('id-ID');
+        },
+        tenderedAmount() {
+            return parseFloat(this.inputAmount) || 0;
+        },
+        isCashPayment() {
+            return this.activePayment && this.activePayment.identifier === 'cash-payment';
+        },
+        canCompletePayment() {
+            if (!this.activePayment || this.order.total <= 0) {
+                return false;
+            }
+            if (this.isCashPayment) {
+                return this.tenderedAmount >= this.order.total;
+            }
+            return true;
+        },
+        nonCashInstruction() {
+            if (this.isCashPayment || !this.activePayment) return '';
+            const paymentLabel = this.activePayment.label;
+            if (paymentLabel.toLowerCase().includes('qris')) {
+                return `Pindai kode pada layar atau EDC untuk menyelesaikan pembayaran dengan ${paymentLabel}.`;
+            }
+            if (paymentLabel.toLowerCase().includes('kredit') || paymentLabel.toLowerCase().includes('debit')) {
+                return `Silakan gunakan mesin EDC untuk pembayaran dengan ${paymentLabel}.`;
+            }
+            return `Lanjutkan proses pembayaran menggunakan ${paymentLabel}.`;
+        }
+    },
+    mounted() {
+        this.orderSubscription = POS.order.subscribe( order => {
+            this.order = ref(order);
+        });
+
+        this.activePaymentSubscription = POS.selectedPaymentType.subscribe( activePayment => {
+            this.activePayment = activePayment;
+            if (activePayment) {
+                this.loadPaymentComponent(activePayment);
+                this.inputAmount = String(this.order.total);
+            }
+        });
+
+        this.paymentTypesSubscription = POS.paymentsType.subscribe( paymentsType => {
+            this.paymentsType = paymentsType;
+            if (!this.activePayment && paymentsType.length > 0) {
+                const defaultPayment = paymentsType.find(p => p.identifier === 'cash-payment') || paymentsType[0];
+                POS.selectedPaymentType.next(defaultPayment);
+            }
+        });
+
+        nsHooks.doAction('ns-pos-payment-mounted', this);
+    },
+    unmounted() {
+        this.activePaymentSubscription.unsubscribe();
+        this.paymentTypesSubscription.unsubscribe();
+        this.orderSubscription.unsubscribe();
+        nsHooks.doAction('ns-pos-payment-destroyed', this);
+    },    
+    methods: {
+        __, 
+        nsCurrency,
+        
+        pressKey(key) {
+            if (!this.isCashPayment) return;
+            
+            const currentValue = this.inputAmount === '0' ? '' : this.inputAmount;
+            this.inputAmount = currentValue + String(key);
+        },
+        backspace() {
+            if (!this.isCashPayment) return;
+
+            if (this.inputAmount.length > 1) {
+                this.inputAmount = this.inputAmount.slice(0, -1);
+            } else {
+                this.inputAmount = '0';
+            }
+        },
+
+        loadPaymentComponent(payment) {
+            switch(payment.identifier) {
+                case 'creditcard-payment': this.currentPaymentComponent = shallowRef(CreditCardPayment); break;
+                default: this.currentPaymentComponent = null; break;
+            }
+        },
+
+        select(payment) {
+            POS.setPaymentActive(payment);
+        },
+
+        closePopup() {
+            this.popup.close();
+            POS.selectedPaymentType.next(null);
+        },
+
+        async completePayment() {
+            if (!this.canCompletePayment) return;
+
+            const popup = Popup.show(nsPosLoadingPopupVue, {
+                title: __('Memproses Pembayaran'),
+                message: __('Mohon tunggu...'),
+            });
+
+            try {
+                const amountToPay = this.isCashPayment ? this.tenderedAmount : this.order.total;
+
+                POS.order.next({ ...POS.order.getValue(), payments: [] });
+                POS.addPayment({
+                    identifier: this.activePayment.identifier,
+                    value: amountToPay,
+                });
+                
+                const result = await POS.submitOrder(POS.order.getValue());
+
+                popup.close();
+                nsSnackBar.success(result.message).subscribe();
+                POS.printOrderReceipt(result.data.order, 'silent');
+                this.popup.close();
+
+            } catch (exception) {
+                popup.close();
+                nsSnackBar.error(exception.message || __('Terjadi kesalahan tak terduga.')).subscribe();
+                POS.order.next({ ...POS.order.getValue(), payments: [] });
+                POS.refreshCart();
+            }
+        },
+
+        applySuggestedAmount(amount) {
+            if (!this.isCashPayment) return;
+            this.inputAmount = String(amount);
+        },
+    }
+}
+</script>
+<template>
+    <div id="ns-payment-popup-perfected" class="fixed inset-0 bg-gray-900 bg-opacity-60 flex items-center justify-center p-4 z-50" v-if="order">
+        <div class="bg-white rounded-2xl shadow-lg w-full max-w-sm mx-auto flex flex-col overflow-hidden">
+            
+            <div class="p-5 text-center relative">
+                <h2 class="text-lg font-bold text-gray-800">Pembayaran Pesanan</h2>
+                <button @click="closePopup()" class="absolute top-3 right-3 text-gray-400 hover:text-gray-700 transition-colors rounded-full w-8 h-8 flex items-center justify-center">
+                    <i class="las la-times text-2xl"></i>
+                </button>
+            </div>
+            <div class="px-5 pb-5 flex-grow">
+                <p class="text-center text-sm text-gray-500 mb-5">
+                    Total tagihan Anda adalah <strong class="text-gray-900">{{ nsCurrency(order.total) }}</strong>.
+                </p>
+
+                <div class="bg-blue-50/70 rounded-xl p-4 flex justify-between items-center text-3xl font-bold text-gray-900 mb-5">
+                    <span class="text-gray-500 text-2xl">Rp</span>
+                    <span class="truncate">{{ formattedInput }}</span>
+                </div>
+
+                <div class="h-56">
+                    <div v-if="isCashPayment" class="grid grid-cols-3 gap-3 h-full">
+                        <button v-for="i in 9" :key="i" @click="pressKey(i)" class="numpad-key">{{ i }}</button>
+                        <button @click="backspace()" class="numpad-key text-2xl"><i class="las la-backspace"></i></button>
+                        <button @click="pressKey(0)" class="numpad-key">0</button>
+                        <button class="numpad-key" disabled></button>
+                    </div>
+                    <div v-else class="flex items-center justify-center h-full bg-gray-50 rounded-xl p-4 text-center">
+                        <p class="text-gray-600 text-sm leading-relaxed">{{ nonCashInstruction }}</p>
+                    </div>
+                </div>
+
+            </div>
+
+            <div class="p-5 bg-gray-50/80 border-t border-gray-200">
+                <div class="mb-5 overflow-x-auto">
+                    <select 
+                        v-model="activePayment"
+                        @change="select(activePayment)"
+                        class="w-full px-4 py-2 border rounded-xl text-sm font-semibold text-gray-600 bg-white">
+                        <option 
+                            v-for="payment in paymentsType" 
+                            :key="payment.identifier"
+                            :value="payment">
+                            {{ payment.label }}
+                        </option>
+                    </select>
+                </div>
+
+                <div class="mb-5 grid grid-cols-3 gap-2">
+                    <button
+                      v-for="amount in suggestedAmounts"
+                      :key="amount"
+                      @click="applySuggestedAmount(amount)"
+                      class="bg-gray-100 rounded-xl text-sm font-semibold text-gray-700 py-2 px-4 flex items-center justify-center transition-all duration-150 hover:bg-gray-200">
+                      {{ nsCurrency(amount) }}
+                    </button>
+                </div>
+                
+                <button 
+                    @click="completePayment()" 
+                    :disabled="!canCompletePayment"
+                    class="w-full h-12 bg-blue-600 text-white rounded-xl text-base font-bold flex items-center justify-center transition-all duration-200"
+                    :class="{ 'opacity-50 cursor-not-allowed': !canCompletePayment, 'hover:bg-blue-700 shadow-lg shadow-blue-500/50': canCompletePayment }">
+                    <i class="las la-check-circle text-xl mr-2"></i>
+                    Pembayaran Selesai
+                </button>
+            </div>
+        </div>
+    </div>
+
+    
+</template>
+
+<style scoped>
+.numpad-key {
+    @apply h-full w-full bg-gray-100 rounded-xl text-xl font-semibold text-gray-700 flex items-center justify-center transition-all duration-150 active:bg-gray-300;
+}
+.numpad-key:hover {
+    @apply bg-gray-200;
+}
+</style>
+
+    

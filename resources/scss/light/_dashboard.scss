@@ -1,0 +1,104 @@
+#main-container, #page-container {
+    @apply bg-surface;
+}
+
+.card-widget {
+    h1, h2, h3, h4, h5, h6, i {
+        @apply text-white;
+    }
+}
+
+#dashboard-aside > div {
+    @apply bg-custom-blue;
+
+    .ns-aside-menu {
+        @apply text-gray-200;
+        
+        &.toggled {
+            @apply border-custom-blue bg-custom-orange;
+        }
+        &.normal {
+            @apply border-transparent bg-custom-blue;
+        }
+
+        .notification-label {
+            @apply bg-red-600 text-white;
+        }
+    }
+
+    .ns-aside-submenu {
+        @apply border-custom-blue bg-custom-orange hover:bg-custom-orange1;
+        
+        &.active {
+            @apply text-white;
+        }
+        &.normal {
+            @apply text-gray-100;
+        }
+    }
+}
+
+#dashboard-body {
+    @apply bg-surface;
+}
+
+.ns-toggle-button {
+    @apply border-input-edge text-primary;
+    
+}
+
+.ns-avatar { 
+    @apply text-primary border-input-edge;
+
+
+    &.toggled {
+        @apply text-primary ;
+    }
+}
+
+.pending-drag {
+    @apply border-transparent;
+}
+
+.awaiting-drop {
+    @apply bg-custom-avatar border-gray-400;
+}
+
+.drag-over {
+    @apply bg-custom-avatar border-custom-blue;
+}
+
+/**
+ * Notifications Wrapper
+**/
+#notificaton-wrapper {
+    #notification-button {
+        &.panel-hidden {
+            @apply border-input-edge ;
+        }
+        @apply text-white;
+    }
+
+    #notification-center > div > div {
+        @apply bg-box-background;
+    }
+
+    .clear-all {
+        @apply text-primary;
+    }
+
+    .notification-card {
+        h1 {
+            @apply text-secondary;
+        }
+        p {
+            @apply text-primary;
+        }
+
+        .date {
+            @apply text-gray-400;
+        }
+
+        @apply border-box-edge;
+    }
+}

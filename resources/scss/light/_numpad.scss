@@ -1,0 +1,60 @@
+.ns-numpad-key {
+    @apply text-primary border-numpad-edge bg-white dark:bg-slate-800;
+    border-radius: 8px;
+    margin: 4px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+    transition: background 0.2s, box-shadow 0.2s, transform 0.4s;
+    /* Use min-height for better responsiveness */
+    min-height: 60px;
+    @media (max-width: 480px) {
+        border-radius: 6px;
+        margin: 3px;
+        min-height: 50px;
+    }
+    @media (min-width: 481px) and (max-width: 768px) {
+        border-radius: 8px;
+        margin: 4px;
+        min-height: 65px;
+    }
+    @media (min-width: 769px) {
+        border-radius: 10px;
+        margin: 5px;
+        min-height: 70px;
+    }
+    /* Tablet portrait - optimized keys */
+    @media (min-width: 768px) and (max-width: 1024px) and (orientation: portrait) {
+        border-radius: 12px;
+        margin: 6px;
+        min-height: 80px;
+    }
+    &:hover {
+        @apply bg-numpad-hover border-numpad-hover-edge;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.10);
+        transform: translateY(-2px) scale(1.05);
+    }
+    &.active {
+        background: #2563eb;
+        color: #fff;
+        transform: scale(0.95);
+    }
+    &.error:hover,
+    &.error.active {
+        @apply text-white bg-error-secondary border-error-secondary;
+    }
+    &.success:hover,
+    &.success.active {
+        @apply text-white bg-success-secondary border-success-secondary;
+    }
+    &.info:hover,
+    &.info.active {
+        @apply text-white bg-info-secondary border-info-secondary;
+    }
+    &.warning:hover,
+    &.warning.active {
+        @apply text-white bg-warning-secondary border-warning-secondary;
+    }
+    &.default:hover,
+    &.default.active {
+        @apply text-white bg-default-secondary border-default-secondary;
+    } 
+}
